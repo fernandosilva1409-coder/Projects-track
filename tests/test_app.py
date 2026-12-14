@@ -163,6 +163,26 @@ def test_budgets(client, app):
     assert client.get(f"/customers/{cid}").status_code == 200
 
 
+def test_overall_view_counts_undated_invoices(client, app):
+    from datetime import date
+
+    cid, pid = _create_project(client, app)
+    year = date.today().year
+    # planned invoice with no date at all, issued invoice with only a due date
+    client.post(f"/project/{pid}/invoices/new", data={"kind": "invoice", "status": "planned", "amount": "7000",
+                                                     "currency": "EUR"})
+    client.post(f"/project/{pid}/invoices/new", data={"kind": "invoice", "status": "sent", "amount": "3000",
+                                                     "currency": "EUR", "due_date": f"{year}-06-30"})
+    with app.app_context():
+        from app.services import budget_overview
+        rows, totals = budget_overview(year)
+        assert rows[0]["planned"] == 7000 and rows[0]["invoiced"] == 3000
+        assert totals["EUR"]["planned"] == 7000 and totals["EUR"]["invoiced"] == 3000
+        assert db.session.get(Project, pid).planned_amount == 7000
+    page = client.get(f"/analytics?year={year}").data.decode()
+    assert "7\u2009000.00 EUR" in page
+
+
 def test_dependencies_block_and_status_sync(client, app):
     _cid, pid = _create_project(client, app, "Platbricks Health Care Suite")
     with app.app_context():

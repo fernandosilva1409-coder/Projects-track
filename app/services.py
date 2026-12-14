@@ -72,11 +72,16 @@ def budget_overview(year, customers=None, template_id=None):
 
     - contracted: value of contracts signed in the year (start date if no signing date)
     - invoiced: issued/sent/paid invoices minus credit notes, by issue date
+      (due date or paid date when the issue date is empty)
     - paid: invoices paid in the year (paid date, else issue date)
-    - planned: planned / to-issue invoices with an issue date in the year
+    - planned: planned / to-issue invoices by planned issue date (else due
+      date); undated planned invoices count in the current year
     """
     from collections import defaultdict
+    from datetime import date
     from decimal import Decimal
+
+    this_year = date.today().year
 
     from .models import Customer, CustomerBudget
 
@@ -109,14 +114,16 @@ def budget_overview(year, customers=None, template_id=None):
                     r["contracted_days"] += k.effort_man_days or 0
             for i in p.invoices:
                 cur = i.currency or "EUR"
-                if i.status in ("issued", "sent", "paid") and i.issue_date and i.issue_date.year == year:
-                    row(c, cur)["invoiced"] += i.signed_amount
+                amount = i.signed_amount or 0
+                in_year = i.report_year(this_year) == year
+                if i.status in ("issued", "sent", "paid") and in_year:
+                    row(c, cur)["invoiced"] += amount
                 if i.status == "paid":
-                    d = i.paid_date or i.issue_date
+                    d = i.paid_date or i.issue_date or i.due_date
                     if d and d.year == year:
-                        row(c, cur)["paid"] += i.signed_amount
-                if i.status in ("planned", "to_issue") and i.issue_date and i.issue_date.year == year:
-                    row(c, cur)["planned"] += i.signed_amount
+                        row(c, cur)["paid"] += amount
+                if i.status in ("planned", "to_issue") and in_year:
+                    row(c, cur)["planned"] += amount
 
     out = []
     for r in rows.values():
@@ -144,7 +151,8 @@ def budget_years(extra=()):
 
     years = {date.today().year, *extra}
     years |= {y for (y,) in CustomerBudget.query.with_entities(CustomerBudget.year).distinct()}
-    years |= {d.year for (d,) in Invoice.query.with_entities(Invoice.issue_date).filter(Invoice.issue_date.isnot(None))}
+    for col in (Invoice.issue_date, Invoice.due_date):
+        years |= {d.year for (d,) in Invoice.query.with_entities(col).filter(col.isnot(None))}
     return sorted(years, reverse=True)
 
 
