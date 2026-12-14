@@ -59,7 +59,7 @@
     {% endfor %}
   </table></div>
   {% endif %}
-  <p class="help">Contracted = contracts signed in {{ year }}. Invoiced = issued, sent and paid invoices minus credit notes, by issue date. Paid = by payment date. Budget left = budget − invoiced − planned.</p>
+  <p class="help">Contracted = contracts signed in {{ year }}. Invoiced = issued, sent and paid invoices minus credit notes, by issue date (due date if no issue date). Planned = planned and to-issue invoices by planned date; undated ones count in {{ this_year }}. Paid = by payment date. Budget left = budget − invoiced − planned.</p>
 </div>
 
 <div class="panel">
@@ -145,7 +145,7 @@
   <h2>All projects</h2>
   <div class="table-wrap"><table>
     <tr><th>Customer / project</th><th>Product</th><th>Status</th><th>PM</th><th>Target go-live</th><th>Progress</th>
-      <th class="num">Contract</th><th class="num">Net invoiced</th><th class="num">% invoiced</th><th class="num">Left to invoice</th></tr>
+      <th class="num">Contract</th><th class="num">Net invoiced</th><th class="num">Planned</th><th class="num">% invoiced</th><th class="num">Left to invoice</th></tr>
     {% for p in projects %}
     <tr>
       <td><a href="{{ url_for('projects.view', id=p.id) }}">{{ p.customer.name }}</a><div class="muted small">{{ p.name }}</div></td>
@@ -156,10 +156,11 @@
       <td style="min-width:100px"><div class="progress"><span style="width:{{ p.progress }}%"></span></div><span class="small muted">{{ p.progress }}%</span></td>
       <td class="num">{{ p.contract_value|money(p.currency) }}</td>
       <td class="num">{{ p.net_invoiced|money(p.currency) }}</td>
+      <td class="num">{{ p.planned_amount|money(p.currency) }}</td>
       <td class="num">{% if p.contract_value %}{{ (p.net_invoiced / p.contract_value * 100)|round|int }}%{% endif %}</td>
       <td class="num">{{ p.remaining_to_invoice|money(p.currency) }}</td>
     </tr>
-    {% else %}<tr><td colspan="10" class="empty">No projects yet.</td></tr>
+    {% else %}<tr><td colspan="11" class="empty">No projects yet.</td></tr>
     {% endfor %}
   </table></div>
 </div>

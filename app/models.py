@@ -296,6 +296,13 @@ class Project(db.Model):
         return self.invoiced_amount - self.credited_amount
 
     @property
+    def planned_amount(self):
+        """Planned / to-issue invoices minus planned credit notes."""
+        return sum(
+            (i.signed_amount or Decimal(0)) for i in self.invoices if i.status in ("planned", "to_issue")
+        )
+
+    @property
     def paid_amount(self):
         return sum(
             (i.signed_amount or Decimal(0)) for i in self.invoices if i.status == "paid"
@@ -453,6 +460,15 @@ class Invoice(db.Model):
         if self.amount is None:
             return None
         return -self.amount if self.kind == "credit_note" else self.amount
+
+    def report_year(self, default_year=None):
+        """Year the invoice counts in for yearly reports: issue date, else
+        due date, else paid date. Planned invoices without any date count in
+        ``default_year`` (the current year) so they are not silently left out."""
+        d = self.issue_date or self.due_date or self.paid_date
+        if d:
+            return d.year
+        return default_year if self.status in ("planned", "to_issue") else None
 
     @property
     def is_overdue(self):

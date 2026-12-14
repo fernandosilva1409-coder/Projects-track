@@ -182,9 +182,9 @@ def analytics():
     invoices = [i for i in Invoice.query.all() if i.project_id in project_ids]
     for i in invoices:
         if i.status in ("issued", "sent"):
-            money[i.currency or "EUR"]["outstanding"] += i.signed_amount
+            money[i.currency or "EUR"]["outstanding"] += i.signed_amount or 0
         if i.status in ("planned", "to_issue"):
-            money[i.currency or "EUR"]["planned"] += i.signed_amount
+            money[i.currency or "EUR"]["planned"] += i.signed_amount or 0
     main_currency = max(money, key=lambda c: money[c]["contract"]) if money else "EUR"
 
     # net invoiced per month of the selected year, main currency
@@ -192,8 +192,9 @@ def analytics():
     year = request.args.get("year", today.year, type=int)
     per_month = {(year, m): Decimal(0) for m in range(1, 13)}
     for i in invoices:
-        if i.issue_date and i.status in ("issued", "sent", "paid") and (i.currency or "EUR") == main_currency:
-            k = (i.issue_date.year, i.issue_date.month)
+        d = i.issue_date or i.due_date or i.paid_date
+        if d and i.status in ("issued", "sent", "paid") and (i.currency or "EUR") == main_currency:
+            k = (d.year, d.month)
             if k in per_month:
                 per_month[k] += i.signed_amount
     month_max = max([v for v in per_month.values()] + [Decimal(1)])
@@ -234,5 +235,5 @@ def analytics():
         product_counts=product_counts.most_common(), money=money, main_currency=main_currency,
         monthly=monthly, month_max=month_max, workload=workload, go_lives=go_lives,
         task_pct=round(100 * done_tasks / all_tasks) if all_tasks else 0, open_task_count=len(tasks),
-        templates=ProjectTemplate.query.order_by(ProjectTemplate.name).all(), template_id=template_id,
+        templates=ProjectTemplate.query.order_by(ProjectTemplate.name).all(), template_id=template_id, this_year=today.year,
     )
