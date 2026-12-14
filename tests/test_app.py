@@ -173,11 +173,16 @@ def test_overall_view_counts_undated_invoices(client, app):
                                                      "currency": "EUR"})
     client.post(f"/project/{pid}/invoices/new", data={"kind": "invoice", "status": "sent", "amount": "3000",
                                                      "currency": "EUR", "due_date": f"{year}-06-30"})
+    # issued and paid invoices without any date, contract without dates (closed projects entered afterwards)
+    client.post(f"/project/{pid}/invoices/new", data={"kind": "invoice", "status": "paid", "amount": "4000",
+                                                     "currency": "EUR"})
+    client.post(f"/project/{pid}/contracts/new", data={"fixed_price": "4000", "currency": "EUR"})
     with app.app_context():
         from app.services import budget_overview
         rows, totals = budget_overview(year)
-        assert rows[0]["planned"] == 7000 and rows[0]["invoiced"] == 3000
-        assert totals["EUR"]["planned"] == 7000 and totals["EUR"]["invoiced"] == 3000
+        assert rows[0]["paid"] == 4000 and rows[0]["contracted"] == 4000
+        assert rows[0]["planned"] == 7000 and rows[0]["invoiced"] == 3000 + 4000
+        assert totals["EUR"]["planned"] == 7000 and totals["EUR"]["invoiced"] == 7000
         assert db.session.get(Project, pid).planned_amount == 7000
     page = client.get(f"/analytics?year={year}").data.decode()
     assert "7\u2009000.00 EUR" in page

@@ -70,9 +70,11 @@ def budget_overview(year, customers=None, template_id=None):
     """Per customer and currency for one year: budget, contracted, invoiced
     (net), paid, planned and what is left of the budget.
 
-    - contracted: value of contracts signed in the year (start date if no signing date)
+    - contracted: value of contracts signed in the year (contract start date,
+      else project start date if no signing date; undated: current year)
     - invoiced: issued/sent/paid invoices minus credit notes, by issue date
-      (due date or paid date when the issue date is empty)
+      (due date or paid date when the issue date is empty; undated invoices
+      count in the current year)
     - paid: invoices paid in the year (paid date, else issue date)
     - planned: planned / to-issue invoices by planned issue date (else due
       date); undated planned invoices count in the current year
@@ -107,8 +109,8 @@ def budget_overview(year, customers=None, template_id=None):
             if p.status == "cancelled" or (template_id and p.template_id != template_id):
                 continue
             for k in p.contracts:
-                d = k.signed_date or k.start_date
-                if d and d.year == year and k.total_value is not None:
+                d = k.signed_date or k.start_date or p.start_date
+                if (d.year if d else this_year) == year and k.total_value is not None:
                     r = row(c, k.currency or "EUR")
                     r["contracted"] += k.total_value
                     r["contracted_days"] += k.effort_man_days or 0
@@ -120,7 +122,7 @@ def budget_overview(year, customers=None, template_id=None):
                     row(c, cur)["invoiced"] += amount
                 if i.status == "paid":
                     d = i.paid_date or i.issue_date or i.due_date
-                    if d and d.year == year:
+                    if (d.year if d else this_year) == year:
                         row(c, cur)["paid"] += amount
                 if i.status in ("planned", "to_issue") and in_year:
                     row(c, cur)["planned"] += amount

@@ -219,8 +219,11 @@ def analytics():
     from ..services import budget_overview, budget_years
 
     budget_rows, budget_totals = budget_overview(year, template_id=template_id)
-    signed = [k for p in projects if p.status != "cancelled" for k in p.contracts
-              if (k.signed_date or k.start_date) and (k.signed_date or k.start_date).year == year]
+    def contract_year(k, p):
+        d = k.signed_date or k.start_date or p.start_date
+        return d.year if d else today.year
+
+    signed = [k for p in projects if p.status != "cancelled" for k in p.contracts if contract_year(k, p) == year]
     year_stats = {
         "contracts": len(signed),
         "started": sum(1 for p in projects if p.start_date and p.start_date.year == year),
