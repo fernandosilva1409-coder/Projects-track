@@ -463,12 +463,10 @@ class Invoice(db.Model):
 
     def report_year(self, default_year=None):
         """Year the invoice counts in for yearly reports: issue date, else
-        due date, else paid date. Planned invoices without any date count in
+        due date, else paid date. Invoices without any date count in
         ``default_year`` (the current year) so they are not silently left out."""
         d = self.issue_date or self.due_date or self.paid_date
-        if d:
-            return d.year
-        return default_year if self.status in ("planned", "to_issue") else None
+        return d.year if d else default_year
 
     @property
     def is_overdue(self):
