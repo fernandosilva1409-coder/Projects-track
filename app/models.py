@@ -674,3 +674,50 @@ class HandoverEvent(db.Model):
 
     def __str__(self):
         return self.action
+
+
+# ---------------------------------------------------------------------------
+# API tokens for the MCP endpoint (read-only data export)
+# ---------------------------------------------------------------------------
+class ApiToken(db.Model):
+    """Key that lets an MCP client (e.g. a Claude custom connector) read the
+    data. Only a SHA-256 hash is stored; the key is shown once on creation."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), nullable=False)
+    token_hash = db.Column(db.String(64), unique=True, nullable=False)
+    prefix = db.Column(db.String(16), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
+    last_used_at = db.Column(db.DateTime)
+    revoked_at = db.Column(db.DateTime)
+
+    created_by = db.relationship("User")
+
+    @property
+    def is_active(self):
+        return self.revoked_at is None
+
+    @staticmethod
+    def hash(raw):
+        import hashlib
+
+        return hashlib.sha256(raw.encode()).hexdigest()
+
+    @classmethod
+    def generate(cls, name, user=None):
+        """Create a token; returns (token, raw_key). The raw key is not stored."""
+        import secrets
+
+        raw = "pt_" + secrets.token_urlsafe(32)
+        tok = cls(name=name, token_hash=cls.hash(raw), prefix=raw[:10], created_by=user)
+        return tok, raw
+
+    @classmethod
+    def find_active(cls, raw):
+        if not raw:
+            return None
+        return cls.query.filter_by(token_hash=cls.hash(raw), revoked_at=None).first()
+
+    def __str__(self):
+        return f"API key {self.name}"

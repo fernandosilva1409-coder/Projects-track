@@ -52,12 +52,16 @@ def create_app(test_config=None):
 
     from .routes import auth, customers, handovers, main, projects, records, settings
 
-    for bp in (auth.bp, main.bp, customers.bp, handovers.bp, projects.bp, records.bp, settings.bp):
+    from . import mcp_server
+
+    for bp in (auth.bp, main.bp, customers.bp, handovers.bp, projects.bp, records.bp, settings.bp, mcp_server.bp):
         app.register_blueprint(bp)
 
     @app.before_request
     def require_login():
-        if request.endpoint in ("auth.login", "static", "health") or request.endpoint is None:
+        # The MCP endpoint checks its own API key instead of a login session.
+        if request.endpoint in ("auth.login", "static", "health", "mcp.endpoint", "mcp.well_known") \
+                or request.endpoint is None:
             return None
         if not current_user.is_authenticated:
             return redirect(url_for("auth.login", next=request.path))

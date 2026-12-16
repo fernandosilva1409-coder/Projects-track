@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, badge, delete_button %}
+{% block title %}MCP / API access{% endblock %}
+{% block content %}
+<div class="page-head"><h1>MCP / API access</h1></div>
+
+{% if new_key %}
+<div class="panel" style="border-color: var(--ok)">
+  <h2>New key "{{ new_name }}"</h2>
+  <p><strong>Copy it now:</strong> it is shown only once and cannot be recovered. If you lose it, revoke it and create a new one.</p>
+  <p><input type="text" readonly value="{{ new_key }}" onclick="this.select()" style="width:100%;font-family:monospace"></p>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2>How to connect</h2>
+  <p>The tracker has a <strong>read-only</strong> MCP server. MCP clients such as Claude can read customers, projects, tasks,
+    contracts, invoices, budgets, sales handovers and the history. They cannot change anything.</p>
+  <table>
+    <tr><th>Server URL</th><td><input type="text" readonly value="{{ mcp_url }}" onclick="this.select()" style="width:100%;font-family:monospace"></td></tr>
+    <tr><th>Authentication</th><td>Header <code>Authorization: Bearer &lt;key&gt;</code></td></tr>
+  </table>
+  <p class="help">In Claude: Settings &gt; Connectors &gt; Add custom connector, paste the server URL, and enter the key as the request
+    header <code>Authorization</code> with value <code>Bearer &lt;key&gt;</code>. Anyone with a key can read all data: give one key per person or tool and revoke keys you no longer use.</p>
+</div>
+
+<div class="panel">
+  <h2>Create a key</h2>
+  <form method="post" class="inline">
+    {{ csrf() }}
+    <input type="text" name="name" placeholder="Name, e.g. Claude - Fernando" maxlength="120" required>
+    <button class="primary" type="submit">Create key</button>
+  </form>
+</div>
+
+<div class="panel">
+  <h2>Keys</h2>
+  {% if tokens %}
+  <div class="table-wrap"><table>
+    <tr><th>Name</th><th>Key starts with</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr>
+    {% for t in tokens %}
+    <tr>
+      <td>{{ t.name }}</td>
+      <td><code>{{ t.prefix }}…</code></td>
+      <td>{{ t.created_at|dt }}{% if t.created_by %} · {{ t.created_by.display_name }}{% endif %}</td>
+      <td>{{ t.last_used_at|dt if t.last_used_at else 'Never' }}</td>
+      <td>{{ badge('active', 'Active') if t.is_active else badge('na', 'Revoked ' ~ (t.revoked_at|d)) }}</td>
+      <td>{% if t.is_active %}{{ delete_button(url_for('settings.api_token_revoke', id=t.id), 'Revoke', 'Revoke this key? Clients using it will stop working.') }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="help">No keys yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
