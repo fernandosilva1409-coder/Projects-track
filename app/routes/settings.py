@@ -10,7 +10,7 @@ from flask_login import current_user
 
 from ..extensions import db
 from ..forms import Field, apply_form
-from ..models import TASK_PHASES, Project, ProjectTemplate, TemplateTask, User
+from ..models import TASK_PHASES, ApiToken, Project, ProjectTemplate, TemplateTask, User, utcnow
 from ..services import compute_steps, creates_cycle, renumber
 
 bp = Blueprint("settings", __name__, url_prefix="/settings")
@@ -286,6 +286,45 @@ def password():
             flash("Password changed.", "success")
             return redirect(url_for("main.dashboard"))
     return render_template("settings/password.html")
+
+
+# ---------------------------------------------------------------------------
+# API keys for the MCP endpoint (read-only data export)
+# ---------------------------------------------------------------------------
+def _api_tokens_page(new_key=None, new_name=None, status=200):
+    tokens = ApiToken.query.order_by(ApiToken.revoked_at.isnot(None), ApiToken.created_at.desc()).all()
+    mcp_url = url_for("mcp.endpoint", _external=True)
+    if current_app.config.get("SESSION_COOKIE_SECURE"):
+        mcp_url = mcp_url.replace("http://", "https://", 1)
+    return render_template("settings/api_tokens.html", tokens=tokens, mcp_url=mcp_url,
+                           new_key=new_key, new_name=new_name), status
+
+
+@bp.route("/api-tokens", methods=["GET", "POST"])
+def api_tokens():
+    _require_admin()
+    if request.method == "POST":
+        name = (request.form.get("name") or "").strip()[:120]
+        if not name:
+            flash("Give the key a name, e.g. 'Claude - Fernando'.", "error")
+            return _api_tokens_page(status=400)
+        tok, raw = ApiToken.generate(name, current_user)
+        db.session.add(tok)
+        db.session.commit()
+        # Shown only in this response: it is not stored and cannot be shown again.
+        return _api_tokens_page(new_key=raw, new_name=name)
+    return _api_tokens_page()
+
+
+@bp.post("/api-tokens/<int:id>/revoke")
+def api_token_revoke(id):
+    _require_admin()
+    tok = db.get_or_404(ApiToken, id)
+    if tok.revoked_at is None:
+        tok.revoked_at = utcnow()
+        db.session.commit()
+        flash(f"Key '{tok.name}' revoked. Clients using it can no longer read data.", "success")
+    return redirect(url_for("settings.api_tokens"))
 
 
 # ---------------------------------------------------------------------------

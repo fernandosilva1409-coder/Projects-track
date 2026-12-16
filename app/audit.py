@@ -16,7 +16,7 @@ from .models import AuditLog, Customer, Project, utcnow
 
 SKIP_ENTITIES = {"AuditLog", "HandoverEvent"}
 SKIP_FIELDS = {"id", "created_at"}
-SECRET_FIELDS = {"password_hash"}
+SECRET_FIELDS = {"password_hash", "token_hash"}
 
 ENTITY_LABELS = {
     "ProjectTask": "Task",

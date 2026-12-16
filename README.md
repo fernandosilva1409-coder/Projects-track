@@ -37,6 +37,17 @@ No JavaScript build, no external services.
 - **Files** per project (contract copy, documentation) and **notes** for meeting follow-up.
 - **Backup**: admins can download the whole database from Settings.
 
+## MCP server (read-only data export)
+
+`POST /mcp` is a read-only [MCP](https://modelcontextprotocol.io) server (Streamable HTTP, stateless JSON).
+Admins create and revoke API keys in **Administration > MCP / API access**; clients send
+`Authorization: Bearer <key>`. Only a SHA-256 hash of each key is stored. Tools: `get_overview`,
+`list_customers`, `get_customer`, `list_projects`, `get_project`, `list_tasks`, `list_invoices`,
+`budget_overview`, `list_handovers`, `get_history`, `list_users`. Code: `app/mcp_server.py`.
+
+In Claude: Settings > Connectors > Add custom connector, URL `https://<app>.fly.dev/mcp`, request header
+`Authorization` = `Bearer <key>`.
+
 ## Run locally
 
 ```bash

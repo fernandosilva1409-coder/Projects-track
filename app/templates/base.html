@@ -30,6 +30,7 @@
       <div class="nav-group">Administration</div>
       {{ item('settings.templates', 'Project settings', '⚙', ep.startswith('settings.template')) }}
       {{ item('settings.users', 'Users', '☺', ep.startswith('settings.user') or ep in ('settings.password',)) }}
+      {% if current_user.is_admin %}{{ item('settings.api_tokens', 'MCP / API access', '⌁', ep.startswith('settings.api_token')) }}{% endif %}
     </nav>
     <div class="side-user">
       <a href="{{ url_for('settings.password') }}" title="Change password">{{ current_user.display_name }}</a>
