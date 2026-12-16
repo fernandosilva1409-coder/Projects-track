@@ -75,5 +75,16 @@
     {% endfor %}
   </table></div>
 </div>
+{% if customer.handovers %}
+<div class="panel">
+  <h2>Sales handovers</h2>
+  <div class="table-wrap"><table>
+    {% for h in customer.handovers %}
+    <tr><td><a href="{{ url_for('handovers.view', id=h.id) }}">{{ h.project_name }}</a></td>
+      <td>{{ badge(h.status, h.status_label) }}</td><td class="num">{{ h.total_value|money(h.currency) }}</td></tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
 <div class="panel"><h2>History</h2>{{ history_list(history) }}</div>
 {% endblock %}

@@ -9,8 +9,8 @@
 <body>
 {% if current_user.is_authenticated %}
 {% set ep = request.endpoint or '' %}
-{% macro item(endpoint, text, icon, active) %}
-  <a href="{{ url_for(endpoint) }}" class="{{ 'active' if active }}"><span class="ico" aria-hidden="true">{{ icon }}</span>{{ text }}</a>
+{% macro item(endpoint, text, icon, active, count=0) %}
+  <a href="{{ url_for(endpoint) }}" class="{{ 'active' if active }}"><span class="ico" aria-hidden="true">{{ icon }}</span>{{ text }}{% if count %} <span class="nav-count" title="Waiting for your approval">{{ count }}</span>{% endif %}</a>
 {% endmacro %}
 <div class="layout">
   <aside class="sidebar">
@@ -23,6 +23,7 @@
       {{ item('main.dashboard', 'My work', '☑', ep == 'main.dashboard') }}
       <div class="nav-group">Projects</div>
       {{ item('projects.index', 'Projects', '▤', ep.startswith('projects') or ep.startswith('records')) }}
+      {{ item('handovers.index', 'Sales handovers', '⇄', ep.startswith('handovers'), pending_approvals) }}
       {{ item('customers.index', 'Customers', '◎', ep.startswith('customers')) }}
       {{ item('main.invoices', 'Invoices', '€', ep.startswith('main.invoices')) }}
       {{ item('main.history', 'History', '↺', ep == 'main.history') }}

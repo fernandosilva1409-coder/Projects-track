@@ -56,6 +56,25 @@ ATTACHMENT_CATEGORIES = [
     ("other", "Other"),
 ]
 
+HANDOVER_STATUSES = [
+    ("draft", "Draft"),
+    ("submitted", "Waiting for approval"),
+    ("changes_requested", "Changes requested"),
+    ("approved", "Approved"),
+    ("sent", "Sent to customer"),
+    ("signed", "Signed by customer"),
+    ("handed_over", "Handed over"),
+    ("lost", "Lost / cancelled"),
+]
+OPEN_HANDOVER_STATUSES = ("draft", "submitted", "changes_requested", "approved", "sent", "signed")
+EDITABLE_HANDOVER_STATUSES = ("draft", "changes_requested")
+HANDOVER_FILE_KINDS = [
+    ("contract_draft", "Contract to approve"),
+    ("signed_contract", "Signed contract"),
+    ("offer", "Offer / quote"),
+    ("other", "Other"),
+]
+
 
 def label(choices, value):
     return dict(choices).get(value, value or "")
@@ -71,6 +90,7 @@ class User(UserMixin, db.Model):
     email = db.Column(db.String(200))
     password_hash = db.Column(db.String(255), nullable=False)
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
+    can_approve_contracts = db.Column(db.Boolean, default=False, nullable=False)
     active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow)
 
@@ -524,3 +544,133 @@ class AuditLog(db.Model):
     changes = db.Column(db.Text)  # JSON {field: [old, new]}
 
     user = db.relationship("User")
+
+
+# ---------------------------------------------------------------------------
+# Sales -> implementation handover
+# ---------------------------------------------------------------------------
+class Handover(db.Model):
+    """What Sales gives the implementation team for a new deal: customer,
+    product, contract terms and key information. The contract is approved
+    internally before it is sent to the customer; once signed, the handover
+    creates the project."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    customer_id = db.Column(db.Integer, db.ForeignKey("customer.id"), nullable=False)
+    template_id = db.Column(db.Integer, db.ForeignKey("project_template.id"))
+    project_name = db.Column(db.String(200), nullable=False)
+    status = db.Column(db.String(20), default="draft", nullable=False)
+    sales_owner_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+    proposed_pm_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+
+    # contract
+    contract_reference = db.Column(db.String(120))
+    effort_man_days = db.Column(db.Numeric(10, 2))
+    man_day_rate = db.Column(db.Numeric(12, 2))
+    fixed_price = db.Column(db.Numeric(12, 2))
+    currency = db.Column(db.String(3), default="EUR")
+    payment_terms = db.Column(db.String(200))
+    contract_start = db.Column(db.Date)
+    contract_end = db.Column(db.Date)
+    sharepoint_url = db.Column(db.String(500))
+
+    # project information
+    expected_start = db.Column(db.Date)
+    target_go_live = db.Column(db.Date)
+    scope = db.Column(db.Text)
+    customer_contacts = db.Column(db.Text)
+    sites_cmos = db.Column(db.Text)
+    commitments = db.Column(db.Text)
+    risks = db.Column(db.Text)
+    notes = db.Column(db.Text)
+
+    # workflow
+    submitted_at = db.Column(db.DateTime)
+    submitted_by_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+    approved_by_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+    approved_at = db.Column(db.DateTime)
+    sent_at = db.Column(db.DateTime)
+    signed_date = db.Column(db.Date)
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id", ondelete="SET NULL"))
+    handed_over_at = db.Column(db.DateTime)
+
+    created_at = db.Column(db.DateTime, default=utcnow)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+
+    customer = db.relationship("Customer", backref="handovers")
+    template = db.relationship("ProjectTemplate")
+    sales_owner = db.relationship("User", foreign_keys=[sales_owner_id])
+    proposed_pm = db.relationship("User", foreign_keys=[proposed_pm_id])
+    submitted_by = db.relationship("User", foreign_keys=[submitted_by_id])
+    approved_by = db.relationship("User", foreign_keys=[approved_by_id])
+    created_by = db.relationship("User", foreign_keys=[created_by_id])
+    project = db.relationship("Project", backref="handovers")
+    files = db.relationship(
+        "HandoverFile", backref="handover", cascade="all, delete-orphan", order_by="HandoverFile.uploaded_at.desc()"
+    )
+    events = db.relationship(
+        "HandoverEvent", backref="handover", cascade="all, delete-orphan", order_by="HandoverEvent.created_at.desc()"
+    )
+
+    @property
+    def status_label(self):
+        return label(HANDOVER_STATUSES, self.status)
+
+    @property
+    def is_editable(self):
+        return self.status in EDITABLE_HANDOVER_STATUSES
+
+    @property
+    def is_open(self):
+        return self.status in OPEN_HANDOVER_STATUSES
+
+    @property
+    def total_value(self):
+        if self.fixed_price is not None:
+            return self.fixed_price
+        if self.effort_man_days is not None and self.man_day_rate is not None:
+            return Decimal(self.effort_man_days) * Decimal(self.man_day_rate)
+        return None
+
+    def files_of(self, kind):
+        return [f for f in self.files if f.kind == kind]
+
+    def __str__(self):
+        return f"Handover {self.project_name}"
+
+
+class HandoverFile(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    handover_id = db.Column(db.Integer, db.ForeignKey("handover.id"), nullable=False)
+    kind = db.Column(db.String(20), default="other", nullable=False)
+    description = db.Column(db.String(300))
+    original_name = db.Column(db.String(300), nullable=False)
+    stored_name = db.Column(db.String(100), nullable=False, unique=True)
+    size = db.Column(db.Integer)
+    uploaded_by_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+    uploaded_at = db.Column(db.DateTime, default=utcnow)
+
+    uploaded_by = db.relationship("User")
+
+    @property
+    def kind_label(self):
+        return label(HANDOVER_FILE_KINDS, self.kind)
+
+    def __str__(self):
+        return self.original_name
+
+
+class HandoverEvent(db.Model):
+    """Workflow step with an optional comment (submit, approve, request changes...)."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    handover_id = db.Column(db.Integer, db.ForeignKey("handover.id"), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+    created_at = db.Column(db.DateTime, default=utcnow)
+    action = db.Column(db.String(30), nullable=False)
+    comment = db.Column(db.Text)
+
+    user = db.relationship("User")
+
+    def __str__(self):
+        return self.action

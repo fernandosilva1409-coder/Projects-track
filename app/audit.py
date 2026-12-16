@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from .models import AuditLog, Customer, Project, utcnow
 
-SKIP_ENTITIES = {"AuditLog"}
+SKIP_ENTITIES = {"AuditLog", "HandoverEvent"}
 SKIP_FIELDS = {"id", "created_at"}
 SECRET_FIELDS = {"password_hash"}
 
@@ -24,6 +24,7 @@ ENTITY_LABELS = {
     "ProjectTemplate": "Project template",
     "SerialNumber": "Serial number",
     "CMO": "CMO",
+    "HandoverFile": "Handover file",
 }
 
 

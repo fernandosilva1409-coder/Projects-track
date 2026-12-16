@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge %}
+{% block title %}Sales handovers{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Sales handovers</h1>
+    <div class="muted">Sales fills in the deal, the contract is approved internally before it goes to the customer, and once signed it becomes a project.</div></div>
+  <a class="btn primary" href="{{ url_for('handovers.new') }}">+ New handover</a>
+</div>
+{% if pending_approvals %}
+<div class="flash info">{{ pending_approvals }} contract(s) waiting for your approval. <a href="{{ url_for('handovers.index', status='mine') }}">Show them</a></div>
+{% endif %}
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Project or customer">
+  <select name="status">
+    <option value="open" {{ 'selected' if status == 'open' }}>All open</option>
+    <option value="all" {{ 'selected' if status == 'all' }}>All</option>
+    {% if current_user.can_approve_contracts %}<option value="mine" {{ 'selected' if status == 'mine' }}>Waiting for my approval</option>{% endif %}
+    {% for v, t in M.HANDOVER_STATUSES %}<option value="{{ v }}" {{ 'selected' if status == v }}>{{ t }}</option>{% endfor %}
+  </select>
+  <button type="submit">Filter</button>
+</form>
+<div class="panel"><div class="table-wrap"><table>
+  <tr><th>Customer</th><th>Project</th><th>Product</th><th>Sales owner</th><th>Status</th><th class="num">Contract value</th><th>Updated</th></tr>
+  {% for h in handovers %}
+  <tr>
+    <td>{{ h.customer.name }}</td>
+    <td><a href="{{ url_for('handovers.view', id=h.id) }}">{{ h.project_name }}</a></td>
+    <td class="small">{{ h.template.name if h.template else '' }}</td>
+    <td class="small">{{ h.sales_owner.display_name if h.sales_owner else '' }}</td>
+    <td>{{ badge(h.status, h.status_label) }}</td>
+    <td class="num">{{ h.total_value|money(h.currency) }}</td>
+    <td class="small muted">{{ (h.events[0].created_at if h.events else h.created_at)|dt }}</td>
+  </tr>
+  {% else %}<tr><td colspan="7" class="empty">No handovers match.</td></tr>
+  {% endfor %}
+</table></div></div>
+<p class="help">Contract approvers: {% for u in approvers %}{{ u.display_name }}{{ ', ' if not loop.last }}{% else %}<strong>nobody yet</strong>. An admin can tick "Can approve contracts" in <a href="{{ url_for('settings.users') }}">Users</a>.{% endfor %}</p>
+{% endblock %}
