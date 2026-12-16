@@ -45,7 +45,7 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <div class="muted"><a href="{{ url_for('customers.view', id=p.customer_id) }}">{{ p.customer.name }}</a> · {{ p.template.name if p.template else 'No template' }}</div>
+    <div class="muted"><a href="{{ url_for('customers.view', id=p.customer_id) }}">{{ p.customer.name }}</a> · {{ p.template.name if p.template else 'No template' }}{% for h in p.handovers %} · <a href="{{ url_for('handovers.view', id=h.id) }}">Sales handover</a>{% endfor %}</div>
     <h1>{{ p.name }} {{ badge(p.status, p.status_label) }}</h1>
   </div>
   <div class="actions">

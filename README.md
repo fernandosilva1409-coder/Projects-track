@@ -19,6 +19,14 @@ No JavaScript build, no external services.
   (per task, or "All in series" / "All in parallel" per phase), and adjust per project.
 - **Contracts**: reference, dates, effort (man-days), man-day rate or fixed price, scope,
   payment terms, SharePoint link. Contract value = fixed price or effort x rate.
+- **Sales handovers**: Sales fills in the customer (existing or new), product, contract terms
+  (effort, rate or fixed price, payment terms, period, scope), key contacts, sites/CMOs,
+  commitments and risks, and uploads the contract. The contract is **approved internally** before
+  it goes to the customer: draft -> waiting for approval -> approved (or changes requested) ->
+  sent to customer -> signed -> handed over. Approvers are users with "Can approve contracts"
+  ticked in Users; whoever submits cannot approve their own contract. While waiting or approved,
+  the handover is locked (reopen it to change it, which needs a new approval). Handing over
+  creates the project from the template with the contract, the files and a note with the info.
 - **Invoices & credit notes** per project with status (planned, to issue, issued, sent, paid,
   cancelled); credit notes link to the invoice they correct. Project totals show invoiced,
   credited, net, paid and remaining to invoice. The Invoices page filters and exports CSV.

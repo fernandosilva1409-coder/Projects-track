@@ -34,6 +34,7 @@ USER_FIELDS = [
     Field("full_name", "Full name", required=True),
     Field("email", "Email", "email"),
     Field("is_admin", "Admin (can manage users, delete projects, download backups)", "checkbox"),
+    Field("can_approve_contracts", "Can approve contracts (Sales handovers)", "checkbox"),
     Field("active", "Active (can log in)", "checkbox"),
 ]
 

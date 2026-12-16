@@ -11,7 +11,7 @@
     <tr>
       <td>{% if current_user.is_admin %}<a href="{{ url_for('settings.user_edit', id=u.id) }}">{{ u.display_name }}</a>{% else %}{{ u.display_name }}{% endif %}</td>
       <td>{{ u.username }}</td><td>{{ u.email or '' }}</td>
-      <td>{{ 'Admin' if u.is_admin else 'User' }}</td>
+      <td>{{ 'Admin' if u.is_admin else 'User' }}{% if u.can_approve_contracts %} · Contract approver{% endif %}</td>
       <td>{{ badge('active' if u.active else 'na', 'Active' if u.active else 'Disabled') }}</td>
     </tr>
     {% endfor %}

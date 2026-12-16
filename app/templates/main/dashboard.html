@@ -20,6 +20,10 @@
   <div><h1>Hello {{ current_user.display_name }}</h1><div class="muted">{{ today|d }}</div></div>
   <div class="actions"><a class="btn" href="{{ url_for('customers.new') }}">+ Customer</a><a class="btn primary" href="{{ url_for('projects.new') }}">+ Project</a></div>
 </div>
+{% if pending_approvals %}
+<div class="flash warning"><strong>{{ pending_approvals }} contract(s) waiting for your approval</strong> before they can be sent to the customer.
+  <a href="{{ url_for('handovers.index', status='mine') }}">Review them</a></div>
+{% endif %}
 <div class="stats">
   <div class="stat"><div class="v">{{ projects|length }}</div><div class="k">My projects</div></div>
   <div class="stat"><div class="v">{{ my_tasks|length }}</div><div class="k">My open tasks</div></div>

@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge, csrf, delete_button %}
+{% block title %}{{ h.project_name }}{% endblock %}
+{% set flow = [('draft', 'Sales fills in'), ('submitted', 'Internal approval'), ('approved', 'Approved'), ('sent', 'Sent to customer'), ('signed', 'Signed'), ('handed_over', 'Handed over')] %}
+{% set order = {'draft': 0, 'changes_requested': 0, 'submitted': 1, 'approved': 2, 'sent': 3, 'signed': 4, 'handed_over': 5, 'lost': -1} %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ h.project_name }} {{ badge(h.status, h.status_label) }}</h1>
+    <div class="muted"><a href="{{ url_for('customers.view', id=h.customer_id) }}">{{ h.customer.name }}</a>
+      · {{ h.template.name if h.template else 'no product chosen' }}
+      · Sales owner: {{ h.sales_owner.display_name if h.sales_owner else '—' }}</div>
+  </div>
+  <div class="actions">
+    {% if h.is_editable %}<a class="btn" href="{{ url_for('handovers.edit', id=h.id) }}">Edit</a>{% endif %}
+    {% if h.project %}<a class="btn primary" href="{{ url_for('projects.view', id=h.project_id) }}">Open project</a>{% endif %}
+  </div>
+</div>
+
+{% if h.status != 'lost' %}
+<ul class="flow">
+  {% for v, t in flow %}
+  <li class="{{ 'current' if loop.index0 == order[h.status] else ('done' if loop.index0 < order[h.status]) }}">{{ loop.index }}. {{ t }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<div class="panel">
+  <h2>Next step</h2>
+  {% if h.status in ('draft', 'changes_requested') %}
+    {% if h.status == 'changes_requested' %}
+      {% set last = h.events|selectattr('action', 'equalto', 'changes_requested')|first %}
+      {% if last %}<div class="flash warning"><strong>{{ last.user.display_name if last.user else '' }} asked for changes:</strong> <span style="white-space:pre-line">{{ last.comment }}</span></div>{% endif %}
+    {% endif %}
+    <p>Complete the information, upload the <strong>contract to approve</strong> below, then submit it. Approvers:
+      {% for u in approvers %}{{ u.display_name }}{{ ', ' if not loop.last }}{% else %}<strong>nobody yet</strong> (an admin can tick "Can approve contracts" in <a href="{{ url_for('settings.users') }}">Users</a>){% endfor %}.</p>
+    <form class="action-box" method="post" action="{{ url_for('handovers.action', id=h.id, action='submit') }}">
+      {{ csrf() }}
+      <textarea name="comment" placeholder="Message for the approver (optional)"></textarea>
+      <div class="actions"><button class="primary" type="submit">Submit contract for approval</button></div>
+    </form>
+  {% elif h.status == 'submitted' %}
+    <p>Submitted by {{ h.submitted_by.display_name if h.submitted_by else '—' }} on {{ h.submitted_at|dt }}. The contract cannot be sent to the customer until it is approved.</p>
+    {% if can_approve %}
+    <form class="action-box" method="post">
+      {{ csrf() }}
+      <textarea name="comment" placeholder="Comment (required when you ask for changes)"></textarea>
+      <div class="actions">
+        <button class="primary" type="submit" formaction="{{ url_for('handovers.action', id=h.id, action='approve') }}">Approve contract</button>
+        <button type="submit" formaction="{{ url_for('handovers.action', id=h.id, action='request_changes') }}">Request changes</button>
+      </div>
+    </form>
+    {% elif current_user.can_approve_contracts and h.submitted_by_id == current_user.id %}
+    <p class="muted">You submitted this contract, so another approver has to approve it.</p>
+    {% else %}
+    <p class="muted">Waiting for {% for u in approvers if u.id != h.submitted_by_id %}{{ u.display_name }}{{ ' or ' if not loop.last }}{% endfor %}.</p>
+    {% endif %}
+    <form class="inline" method="post" action="{{ url_for('handovers.action', id=h.id, action='withdraw') }}">{{ csrf() }}<button class="link" type="submit">Withdraw to make changes</button></form>
+  {% elif h.status == 'approved' %}
+    <p>Approved by <strong>{{ h.approved_by.display_name if h.approved_by else '—' }}</strong> on {{ h.approved_at|dt }}. Send the approved contract to the customer, then mark it as sent.</p>
+    <form class="action-box" method="post" action="{{ url_for('handovers.action', id=h.id, action='sent') }}">
+      {{ csrf() }}<div class="actions"><button class="primary" type="submit">Mark as sent to the customer</button></div>
+    </form>
+  {% elif h.status == 'sent' %}
+    <p>Sent to the customer on {{ h.sent_at|dt }}. When it comes back signed, upload the signed contract below and mark it as signed.</p>
+    <form class="action-box" method="post" action="{{ url_for('handovers.action', id=h.id, action='signed') }}">
+      {{ csrf() }}
+      <label class="lbl" for="signed_date">Signed by the customer on *</label>
+      <input id="signed_date" type="date" name="signed_date" value="{{ today.isoformat() }}" required style="max-width:200px">
+      <div class="actions" style="margin-top:.5rem"><button class="primary" type="submit">Mark as signed</button></div>
+    </form>
+  {% elif h.status == 'signed' %}
+    <p>Signed on {{ h.signed_date|d }}. Hand it over to implementation: this creates the project from the template, with the contract, the files and a note with the information below.</p>
+    {% if not h.files_of('signed_contract') %}<div class="flash warning">No signed contract uploaded yet.</div>{% endif %}
+    <form class="action-box" method="post" action="{{ url_for('handovers.create_project', id=h.id) }}">
+      {{ csrf() }}
+      <div class="form-grid">
+        <div><label class="lbl" for="pm">Project manager</label>
+          <select id="pm" name="project_manager_id"><option value="">—</option>
+            {% for v, t in users %}<option value="{{ v }}" {{ 'selected' if v == h.proposed_pm_id|string }}>{{ t }}</option>{% endfor %}</select></div>
+        <div><label class="lbl" for="start">Start date</label>
+          <input id="start" type="date" name="start_date" value="{{ h.expected_start.isoformat() if h.expected_start else '' }}"></div>
+      </div>
+      <textarea name="comment" placeholder="Comment (optional)"></textarea>
+      <div class="actions"><button class="primary" type="submit">Hand over and create the project</button></div>
+    </form>
+  {% elif h.status == 'handed_over' %}
+    <p>Handed over on {{ h.handed_over_at|dt }}.{% if h.project %} Project: <a href="{{ url_for('projects.view', id=h.project_id) }}">{{ h.project.name }}</a>.{% endif %}</p>
+  {% else %}
+    <p class="muted">This deal was marked as lost / cancelled.</p>
+  {% endif %}
+
+  {% if h.status in ('approved', 'sent') %}
+  <details style="margin-top:.6rem"><summary class="small">The contract has to change?</summary>
+    <form class="action-box" method="post" action="{{ url_for('handovers.action', id=h.id, action='reopen') }}">
+      {{ csrf() }}<textarea name="comment" placeholder="What changes? (required)" required></textarea>
+      <div class="actions"><button type="submit">Reopen for changes (needs a new approval)</button></div>
+    </form>
+  </details>
+  {% endif %}
+  {% if h.is_open %}
+  <details style="margin-top:.6rem"><summary class="small">Deal lost or cancelled?</summary>
+    <form class="action-box" method="post" action="{{ url_for('handovers.action', id=h.id, action='lost') }}">
+      {{ csrf() }}<textarea name="comment" placeholder="Reason (optional)"></textarea>
+      <div class="actions"><button class="danger" type="submit">Mark as lost / cancelled</button></div>
+    </form>
+  </details>
+  {% endif %}
+</div>
+
+<div class="grid two">
+  <div class="panel">
+    <h2>Contract</h2>
+    <dl class="kv">
+      <dt>Reference</dt><dd>{{ h.contract_reference or '—' }}</dd>
+      <dt>Value</dt><dd><strong>{{ h.total_value|money(h.currency) or '—' }}</strong>
+        {% if h.fixed_price is none and h.effort_man_days %}<span class="muted small">({{ h.effort_man_days|num }} days × {{ h.man_day_rate|money(h.currency) }})</span>{% elif h.fixed_price is not none %}<span class="muted small">(fixed price{% if h.effort_man_days %}, {{ h.effort_man_days|num }} days{% endif %})</span>{% endif %}</dd>
+      <dt>Payment terms</dt><dd>{{ h.payment_terms or '—' }}</dd>
+      <dt>Contract period</dt><dd>{{ h.contract_start|d or '—' }} → {{ h.contract_end|d or '—' }}</dd>
+      <dt>SharePoint</dt><dd>{% if h.sharepoint_url %}<a href="{{ h.sharepoint_url }}" target="_blank" rel="noopener">Open folder</a>{% else %}—{% endif %}</dd>
+      <dt>Signed</dt><dd>{{ h.signed_date|d or '—' }}</dd>
+      <dt>Scope</dt><dd style="white-space:pre-line">{{ h.scope or '—' }}</dd>
+    </dl>
+  </div>
+  <div class="panel">
+    <h2>Project</h2>
+    <dl class="kv">
+      <dt>Product</dt><dd>{{ h.template.name if h.template else '—' }}</dd>
+      <dt>Proposed PM</dt><dd>{{ h.proposed_pm.display_name if h.proposed_pm else '—' }}</dd>
+      <dt>Expected start</dt><dd>{{ h.expected_start|d or '—' }}</dd>
+      <dt>Target go-live</dt><dd>{{ h.target_go_live|d or '—' }}</dd>
+      <dt>Customer contacts</dt><dd style="white-space:pre-line">{{ h.customer_contacts or '—' }}</dd>
+      <dt>Sites / CMOs</dt><dd style="white-space:pre-line">{{ h.sites_cmos or '—' }}</dd>
+    </dl>
+  </div>
+</div>
+<div class="grid two">
+  <div class="panel">
+    <h2>Commitments made to the customer</h2>
+    <p style="white-space:pre-line">{{ h.commitments or '—' }}</p>
+    <h2>Risks and open points</h2>
+    <p style="white-space:pre-line">{{ h.risks or '—' }}</p>
+    {% if h.notes %}<h2>Other notes</h2><p style="white-space:pre-line">{{ h.notes }}</p>{% endif %}
+  </div>
+  <div class="panel" id="files">
+    <h2>Files</h2>
+    {% if h.is_open %}
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('handovers.file_upload', id=h.id) }}" class="filters">
+      {{ csrf() }}
+      <input type="file" name="file" required>
+      <select name="kind">{% for v, n in kinds if h.is_editable or v != 'contract_draft' %}<option value="{{ v }}" {{ 'selected' if (v == 'signed_contract' and h.status in ('sent', 'signed')) or (v == 'other' and h.status in ('submitted', 'approved')) }}>{{ n }}</option>{% endfor %}</select>
+      <input type="text" name="description" placeholder="Description (optional)" style="max-width:220px">
+      <button class="primary" type="submit">Upload</button>
+    </form>
+    {% endif %}
+    <div class="table-wrap"><table>
+      {% for f in h.files %}
+      <tr>
+        <td><a href="{{ url_for('handovers.file_download', id=f.id) }}">{{ f.original_name }}</a><div class="muted small">{{ f.description or '' }}</div></td>
+        <td>{{ badge('approved' if f.kind == 'signed_contract' else '', f.kind_label) }}</td>
+        <td class="small muted">{{ f.uploaded_by.display_name if f.uploaded_by else '' }} · {{ f.uploaded_at|dt }}</td>
+        <td>{% if h.is_editable or (h.is_open and f.kind != 'contract_draft') %}{{ delete_button(url_for('handovers.file_delete', id=f.id), 'Delete', 'Delete this file?') }}{% endif %}</td>
+      </tr>
+      {% else %}<tr><td class="empty">No files yet. Upload the contract to approve.</td></tr>
+      {% endfor %}
+    </table></div>
+  </div>
+</div>
+
+<div class="panel timeline">
+  <h2>Approval history</h2>
+  {% for e in h.events %}
+  <div class="item"><strong>{{ e.user.display_name if e.user else 'System' }}</strong> {{ event_labels.get(e.action, e.action) }}
+    <span class="muted small">· {{ e.created_at|dt }}</span>
+    {% if e.comment %}<div class="comment">{{ e.comment }}</div>{% endif %}</div>
+  {% endfor %}
+</div>
+{% if h.status == 'draft' or current_user.is_admin %}
+<div class="form-actions"><span></span>{{ delete_button(url_for('handovers.delete', id=h.id), 'Delete handover', 'Delete this handover and its files? It stays visible in the history.') }}</div>
+{% endif %}
+{% endblock %}

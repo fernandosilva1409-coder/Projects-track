@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import fields as render_fields, errors_box, csrf %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ heading }}</h1></div>
+<form method="post">
+  {{ csrf() }}
+  {{ errors_box(errors) }}
+  {% for title, fields in sections %}
+  <div class="panel">
+    <h2>{{ title }}</h2>
+    {{ render_fields(fields, h, submitted) }}
+  </div>
+  {% endfor %}
+  <div class="form-actions">
+    <div class="actions"><button class="primary" type="submit">Save</button><a class="btn" href="{{ cancel_url }}">Cancel</a></div>
+  </div>
+</form>
+<p class="help">Saving keeps the handover as a draft. Upload the contract on the next page and submit it for approval.</p>
+{% endblock %}
