@@ -36,6 +36,19 @@ No JavaScript build, no external services.
   Deleted records stay in the history. Projects are closed rather than deleted.
 - **Files** per project (contract copy, documentation) and **notes** for meeting follow-up.
 - **Backup**: admins can download the whole database from Settings.
+- **CATS review** (menu "CATS review"): each person uploads their PFM/CATS export (.xlsx, or a
+  .csv in the same layout), sees hours by category (billable, non-billable, internal, vacation,
+  other), moves flagged entries to the right order or keeps them, and exports the corrected CSV
+  for the SAP import (`;` separator, `yyyy/mm/dd` dates, dot decimals). An entry is flagged when
+  its order is disabled, or when it is customer work classified as non-billable or other.
+  The **Orders catalog** is shared: every order seen in an upload is added and marked "new"
+  until someone reviews it; a category set there wins over the keyword rules. Admins set
+  min/max hours (and % per category) for the team, and per person in **CATS admin**, which also
+  shows who uploads every week. **Team trend** shows the billable % per person and period,
+  saved at each export. Entries are visible only to their owner and admins, and are not in the
+  History. A catalog project whose code equals a customer's "CATS number" links to that
+  customer. Classification and CSV rules are in `app/cats.py`, ported from the earlier
+  standalone `cats_review` app: keep them identical unless checked against a real export.
 
 ## MCP server (read-only data export)
 

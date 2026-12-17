@@ -27,6 +27,11 @@
       {{ item('customers.index', 'Customers', '◎', ep.startswith('customers')) }}
       {{ item('main.invoices', 'Invoices', '€', ep.startswith('main.invoices')) }}
       {{ item('main.history', 'History', '↺', ep == 'main.history') }}
+      <div class="nav-group">CATS review</div>
+      {{ item('cats.review', 'Review my hours', '⏱', ep == 'cats.review') }}
+      {{ item('cats.catalog', 'Orders catalog', '☰', ep == 'cats.catalog') }}
+      {{ item('cats.trend', 'Team trend', '↗', ep == 'cats.trend') }}
+      {% if current_user.is_admin %}{{ item('cats.admin', 'CATS admin', '⚑', ep == 'cats.admin') }}{% endif %}
       <div class="nav-group">Administration</div>
       {{ item('settings.templates', 'Project settings', '⚙', ep.startswith('settings.template')) }}
       {{ item('settings.users', 'Users', '☺', ep.startswith('settings.user') or ep in ('settings.password',)) }}

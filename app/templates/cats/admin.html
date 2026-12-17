@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf %}
+{% block title %}CATS admin{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>CATS review</h1>
+  <div class="muted">Who uploads every week, who reviews and corrects their hours, and per-person hour rules. People are the tracker's users (Administration &gt; Users).</div></div></div>
+{% include 'cats/_tabs.html' %}
+
+<div class="stats">
+  <div class="stat"><div class="k">People</div><div class="v">{{ users|length }}</div></div>
+  <div class="stat"><div class="k">Uploaded this week</div><div class="v">{{ uploaded_this_week }}/{{ users|length }}</div></div>
+  <div class="stat"><div class="k">Ever exported a review</div><div class="v">{{ ever_reviewed }}/{{ users|length }}</div></div>
+  <div class="stat"><div class="k">Total reclassified</div><div class="v">{{ activity|sum(attribute='reclassified') }}</div></div>
+</div>
+
+<div class="panel">
+  <h2>Upload and review activity</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Person</th><th>Weekly uploads (last {{ weeks|length }} weeks)</th><th>Last upload</th><th>Last review</th><th class="num">Flagged</th><th class="num">Reclassified</th><th></th></tr>
+    {% for a in activity %}
+    <tr><td>{{ a.user.display_name }}</td>
+      <td style="white-space:nowrap">{% for w in weeks %}<span title="{{ w }}" style="display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:2px;background:{{ 'var(--ok)' if w in a.weeks else '#e3e6eb' }}"></span>{% endfor %}</td>
+      <td>{% if a.last_upload %}<a href="{{ url_for('cats.review', upload=a.last_upload.id) }}">{{ a.last_upload.uploaded_at|d }}</a>{% else %}<span class="muted">Never</span>{% endif %}</td>
+      <td>{% if a.last_summary %}{{ period_label(a.last_summary.period) }} · {{ a.last_summary.billable_pct }}% billable{% else %}<span class="muted">Never</span>{% endif %}</td>
+      <td class="num">{{ a.flagged }}</td><td class="num">{{ a.reclassified }}</td>
+      <td><a class="btn small" href="{{ url_for('cats.admin', user=a.user.id) }}#rules">Hour rules</a></td></tr>
+    {% endfor %}
+  </table></div>
+</div>
+
+<div class="panel" id="rules">
+  <h2>Per-person hour rules</h2>
+  <form method="get" class="filters" action="{{ url_for('cats.admin') }}#rules">
+    <select name="user" onchange="this.form.submit()"><option value="">Choose a person…</option>
+      {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if selected and u.id == selected.id }}>{{ u.display_name }}</option>{% endfor %}
+    </select>
+  </form>
+  {% if selected %}
+  <p class="help">A rule set here replaces the team-wide rule of the same category or order, for {{ selected.display_name }} only. Leave a row empty to use the team-wide rule.</p>
+  <form method="post" action="{{ url_for('cats.admin_rules', user_id=selected.id) }}">
+    {{ csrf() }}
+    <h3>Categories</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Category</th><th>Min hours</th><th>Max hours</th><th>Min %</th><th>Max %</th></tr>
+      {% for key, text in categories %}{% set r = user_rules.get(key) %}
+      <tr><td>{{ text }}</td>
+        {% for f in ('min_hours', 'max_hours', 'min_pct', 'max_pct') %}
+        <td><input class="compact" type="number" step="{{ '1' if 'pct' in f else '0.25' }}" min="0" name="{{ key }}:{{ f }}" value="{{ r[f] if r and r[f] is not none else '' }}" placeholder="—" style="width:6rem"></td>
+        {% endfor %}</tr>
+      {% endfor %}
+    </table></div>
+    <h3>Orders</h3>
+    <input type="search" placeholder="Filter orders…" oninput="var q=this.value.toLowerCase();document.querySelectorAll('#order-rules tr[data-q]').forEach(function(tr){tr.style.display=tr.dataset.q.indexOf(q)>=0?'':'none'})">
+    <div class="table-wrap" style="max-height:420px;overflow:auto"><table id="order-rules">
+      <tr><th>Order</th><th>Min hours</th><th>Max hours</th></tr>
+      {% for o in orders %}{% set r = order_rules.get(o.id) %}
+      <tr data-q="{{ (o.label ~ ' ' ~ o.project ~ ' ' ~ o.subproject)|lower }}"><td>{{ o.label }}</td>
+        <td><input class="compact" type="number" step="0.25" min="0" name="order{{ o.id }}:min_hours" value="{{ r.min_hours if r and r.min_hours is not none else '' }}" placeholder="—" style="width:6rem"></td>
+        <td><input class="compact" type="number" step="0.25" min="0" name="order{{ o.id }}:max_hours" value="{{ r.max_hours if r and r.max_hours is not none else '' }}" placeholder="—" style="width:6rem"></td></tr>
+      {% endfor %}
+    </table></div>
+    <div class="form-actions"><button class="primary" type="submit">Save rules for {{ selected.display_name }}</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

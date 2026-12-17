@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, delete_button %}
+{% block title %}CATS orders catalog{% endblock %}
+{% block content %}
+{% set next_url = request.full_path %}
+<div class="page-head"><div><h1>CATS review</h1>
+  <div class="muted">Every project / subproject / contract position seen in anyone's upload, plus the ones added by hand.</div></div></div>
+{% include 'cats/_tabs.html' %}
+
+<div class="panel">
+  <h2>Category rules</h2>
+  <p class="help">Team-wide minimum and maximum hours per period for each category. An admin can replace them for one person in Admin.
+    {% if not current_user.is_admin %}Only an admin can change them.{% endif %}</p>
+  <form method="post" action="{{ url_for('cats.catalog_category_rules') }}">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ next_url }}">
+    <div class="table-wrap"><table>
+      <tr><th>Category</th><th>Min hours</th><th>Max hours</th><th>Min %</th><th>Max %</th></tr>
+      {% for key, text in categories %}{% set r = category_rules.get(key) %}
+      <tr><td>{{ text }}</td>
+        {% for f in ('min_hours', 'max_hours', 'min_pct', 'max_pct') %}
+        <td><input class="compact" type="number" step="{{ '1' if 'pct' in f else '0.25' }}" min="0" {{ 'max=100' if 'pct' in f }} name="{{ key }}:{{ f }}"
+          value="{{ r[f] if r and r[f] is not none else '' }}" placeholder="—" style="width:6rem" {{ 'disabled' if not current_user.is_admin }}></td>
+        {% endfor %}</tr>
+      {% endfor %}
+    </table></div>
+    {% if current_user.is_admin %}<button class="primary" type="submit">Save category rules</button>{% endif %}
+  </form>
+</div>
+
+<details class="panel">
+  <summary><strong>Add an order</strong></summary>
+  <form method="post" action="{{ url_for('cats.catalog_new') }}" style="margin-top:.8rem">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ next_url }}">
+    <div class="form-grid">
+      {% for name, text in [('project', 'Project *'), ('project_text', 'Project text'), ('subproject', 'Subproject'), ('subproject_text', 'Subproject text'),
+                            ('contract_position', 'Contract position'), ('contract_position_text', 'Contract position text'), ('product', 'Product'), ('activity', 'Activity')] %}
+      <div><label class="lbl" for="n-{{ name }}">{{ text }}</label><input id="n-{{ name }}" type="text" name="{{ name }}" {{ 'required' if name == 'project' }}></div>
+      {% endfor %}
+    </div>
+    <div class="form-actions"><button class="primary" type="submit">Add order</button></div>
+  </form>
+</details>
+
+<form method="get" class="filters">
+  <input type="search" name="q" value="{{ q }}" placeholder="Filter: project, customer, subproject…" style="min-width:280px">
+  <label class="checkbox"><input type="checkbox" name="new" value="1" {{ 'checked' if only_new }} onchange="this.form.submit()"> Only groups with new orders</label>
+  <button type="submit">Filter</button>
+  {% if q or only_new %}<span class="muted small">{{ groups|length }} of {{ group_count }} groups · <a href="{{ url_for('cats.catalog') }}">clear</a></span>{% endif %}
+  {% if needs_review %}<span class="badge on_hold">{{ needs_review }} new order{{ 's' if needs_review != 1 }} to review</span>{% endif %}
+</form>
+<p class="help">Saving a row or changing its category also marks it reviewed. Disable an order that should no longer be booked: its entries get flagged on Review.
+  The category starts as "Auto" (from keywords in the subproject text); set it to override that.</p>
+
+{% for g in groups %}{% set cust = customers.get(g.project) %}
+<div class="panel">
+  <form method="post" action="{{ url_for('cats.catalog_project_text') }}" class="actions" style="margin-bottom:.5rem">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ next_url }}"><input type="hidden" name="project" value="{{ g.project }}">
+    <input type="text" name="project_text" value="{{ g.project_text }}" placeholder="{{ g.project }}" class="compact" style="font-weight:600;min-width:260px">
+    <button class="small" type="submit">Rename</button>
+    <code class="muted small">{{ g.project }}</code>
+    {% if cust %}<span class="small">Customer: <a href="{{ url_for('customers.view', id=cust.id) }}">{{ cust.name }}</a></span>{% endif %}
+  </form>
+  <div class="table-wrap"><table>
+    <tr><th>Subproject</th><th>Contract position</th><th>Product</th><th>Activity</th>
+      <th>Min h</th><th>Max h</th><th>Category</th><th>Status</th><th></th></tr>
+    {% for o in g["items"] %}{% set fid = 'o' ~ o.id %}{% set r = team_rules.get(o.id) %}
+    <tr {% if o.needs_review %}style="background:var(--warn-soft)"{% endif %}>
+      <td>{% if o.needs_review %}<span class="badge on_hold">new</span>{% endif %}
+        <input form="{{ fid }}" class="compact" type="text" name="subproject_text" value="{{ o.subproject_text }}" placeholder="Subproject text" style="width:100%">
+        <input form="{{ fid }}" class="compact small" type="text" name="subproject" value="{{ o.subproject }}" placeholder="code" style="width:100%;font-family:monospace"></td>
+      <td><input form="{{ fid }}" class="compact" type="text" name="contract_position_text" value="{{ o.contract_position_text }}" placeholder="Contract position text" style="width:100%">
+        <input form="{{ fid }}" class="compact small" type="text" name="contract_position" value="{{ o.contract_position }}" placeholder="code" style="width:100%;font-family:monospace"></td>
+      <td><input form="{{ fid }}" class="compact" type="text" name="product" value="{{ o.product }}" style="width:6rem"></td>
+      <td><input form="{{ fid }}" class="compact" type="text" name="activity" value="{{ o.activity }}" style="width:6rem"></td>
+      <td><input form="{{ fid }}" class="compact" type="number" step="0.25" min="0" name="min_hours" value="{{ r.min_hours if r and r.min_hours is not none else '' }}" placeholder="—" style="width:5rem" {{ 'disabled' if not current_user.is_admin }}></td>
+      <td><input form="{{ fid }}" class="compact" type="number" step="0.25" min="0" name="max_hours" value="{{ r.max_hours if r and r.max_hours is not none else '' }}" placeholder="—" style="width:5rem" {{ 'disabled' if not current_user.is_admin }}></td>
+      <td><select form="{{ fid }}" name="category_override" class="compact">
+          <option value="">Auto</option>
+          {% for key, text in categories %}<option value="{{ key }}" {{ 'selected' if o.category_override == key }}>{{ text }}</option>{% endfor %}
+        </select></td>
+      <td><select form="{{ fid }}" name="allowed" class="compact">
+          <option value="1" {{ 'selected' if o.allowed }}>Allowed</option><option value="0" {{ 'selected' if not o.allowed }}>Disabled</option>
+        </select></td>
+      <td style="white-space:nowrap">
+        <form id="{{ fid }}" class="inline" method="post" action="{{ url_for('cats.catalog_update', order_id=o.id) }}">{{ csrf() }}<input type="hidden" name="next" value="{{ next_url }}">
+          <button class="small primary" type="submit">{{ 'Save as reviewed' if o.needs_review else 'Save' }}</button></form>
+        <form class="inline" method="post" action="{{ url_for('cats.catalog_delete', order_id=o.id) }}" onsubmit="return confirm('Delete this order? Its hour rules are deleted too.')">
+          {{ csrf() }}<input type="hidden" name="next" value="{{ next_url }}"><button class="small danger" type="submit">Delete</button></form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% else %}
+<div class="panel empty">{% if group_count %}No groups match this filter.{% else %}No orders yet. Upload an export in Review to fill the catalog, or add one above.{% endif %}</div>
+{% endfor %}
+{% endblock %}
