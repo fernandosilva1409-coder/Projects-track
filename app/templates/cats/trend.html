@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% block title %}CATS team trend{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>CATS review</h1>
+  <div class="muted">Billable percentage per person and period, saved each time someone exports a corrected CSV.</div></div></div>
+{% include 'cats/_tabs.html' %}
+
+<div class="panel">
+  <h2>Billable % by person</h2>
+  {% if periods %}
+  <div class="table-wrap"><table>
+    <tr><th>Person</th>{% for p in periods %}<th class="num">{{ period_label(p) }}</th>{% endfor %}</tr>
+    {% for u in people %}
+    <tr><td>{{ u.display_name }}</td>
+      {% for p in periods %}{% set r = grid.get((u.id, p)) %}
+      <td class="num">{% if r %}
+        <div class="progress" style="display:inline-block;width:60px;vertical-align:middle" title="{{ r.billable_pct }}%"><span style="width:{{ r.billable_pct }}%;{{ 'background:var(--warn)' if r.billable_pct < 50 }}"></span></div>
+        {{ r.billable_pct }}%{% else %}<span class="muted">—</span>{% endif %}</td>
+      {% endfor %}</tr>
+    {% endfor %}
+  </table></div>
+  <p class="help">Below 50% is shown in orange. Last 12 periods.</p>
+  {% else %}
+  <div class="empty">No reviews exported yet. When someone exports a corrected CSV in Review, their numbers appear here.</div>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <h2>Exports</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Reviewed</th><th>Person</th><th>Period</th><th class="num">Total hours</th><th class="num">Billable %</th><th class="num">Flagged</th><th class="num">Reclassified</th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.reviewed_at|dt }}</td><td>{{ r.user.display_name }}</td><td>{{ period_label(r.period) }}</td>
+      <td class="num">{{ '%.2f'|format(r.total_hours) }}</td><td class="num">{{ r.billable_pct }}%</td>
+      <td class="num">{{ r.flagged_count }}</td><td class="num">{{ r.reclass_count }}</td></tr>
+    {% else %}<tr><td colspan="7" class="empty">No reviews exported yet.</td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

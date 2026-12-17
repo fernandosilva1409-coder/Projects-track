@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, delete_button %}
+{% block title %}CATS review{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>CATS review</h1>
+  <div class="muted">Check the hours you booked in CATS before they go back to SAP: fix the flagged entries, then export the corrected CSV.</div></div>
+  {% if my_uploads %}
+  <form method="get" class="actions">
+    <select name="upload" class="compact" onchange="this.form.submit()" aria-label="Upload">
+      {% for u in my_uploads %}<option value="{{ u.id }}" {{ 'selected' if upload and u.id == upload.id }}>{{ u.uploaded_at|d }} · {{ u.filename }}</option>{% endfor %}
+    </select>
+    <a class="btn" href="{{ url_for('cats.review', new=1) }}">Upload a new export</a>
+  </form>
+  {% endif %}
+</div>
+{% include 'cats/_tabs.html' %}
+
+{% if not upload %}
+<div class="panel">
+  <h2>Upload your PFM/CATS export</h2>
+  <form method="post" action="{{ url_for('cats.upload_file') }}" enctype="multipart/form-data" class="actions">
+    {{ csrf() }}
+    <input type="file" name="file" accept=".xlsx,.xlsm,.csv" required>
+    <button class="primary" type="submit">Upload and review</button>
+  </form>
+  <p class="help">The .xlsx export from PFM/CATS with its original column headers, or a .csv in the same layout (for example the SAP import template). Only you and the admins can see your entries.</p>
+</div>
+{% else %}
+{% set s = summary %}{% set t = s.total %}
+<p class="muted small">
+  {{ upload.period|replace('-', '/') }} · {{ all_count }} entries · {{ upload.filename }}
+  {% if not own %} · <strong>{{ upload.user.display_name }}</strong>{% endif %}
+</p>
+<div class="stats">
+  <div class="stat"><div class="k">Total hours</div><div class="v">{{ '%.2f'|format(t) }}</div></div>
+  {% for key, text in categories %}{% set v = s.by_category[key] %}
+  <div class="stat"><div class="k">{{ text }}</div><div class="v">{{ '%.2f'|format(v) }}</div><div class="k">{{ ((v / t * 100) if t else 0)|round|int }}%</div></div>
+  {% endfor %}
+  <div class="stat"><div class="k">Flagged</div><div class="v" style="color:var(--warn)">{{ s.flagged|length }}</div><div class="k">to review</div></div>
+</div>
+
+{% if new_orders %}
+<div class="flash warning"><strong>{{ new_orders|length }} new order{{ 's' if new_orders|length != 1 }} in this upload.</strong>
+  Nobody has classified {{ 'it' if new_orders|length == 1 else 'them' }} yet: <a href="{{ url_for('cats.catalog', new=1) }}">review in the Orders catalog</a> before trusting the numbers.</div>
+{% endif %}
+{% if s.billable_ratio < billable_threshold %}
+<div class="flash warning"><strong>Low billable ratio.</strong> Only {{ (s.billable_ratio * 100)|round|int }}% of the hours are billable this period. Check the flagged entries.</div>
+{% else %}
+<div class="flash success"><strong>Healthy billable ratio.</strong> {{ (s.billable_ratio * 100)|round|int }}% of the hours this period are billable.</div>
+{% endif %}
+{% if s.internal_ratio > internal_threshold %}
+<div class="flash warning"><strong>High internal load.</strong> {{ (s.internal_ratio * 100)|round|int }}% of the hours went to internal or overhead orders.</div>
+{% endif %}
+{% for v in violations %}
+<div class="flash error"><strong>{{ 'Below minimum.' if v.kind == 'under' else 'Over maximum.' }}</strong>
+  {% if v.pct %}{{ v.label }} {{ 'needs at least' if v.kind == 'under' else 'is capped at' }} {{ v.threshold|round|int }}% of this period's hours; this upload has {{ v.total|round|int }}%.
+  {% else %}{{ v.label }} {{ 'needs at least' if v.kind == 'under' else 'is capped at' }} {{ '%.2f'|format(v.threshold) }} h this period; this upload has {{ '%.2f'|format(v.total) }} h.{% endif %}
+</div>
+{% endfor %}
+
+<div class="page-head" style="margin-top:1rem">
+  <div class="actions">
+    {% for key, text in [('all', 'All entries'), ('flagged', 'Flagged only'), ('reviewed', 'Reclassified')] %}
+    <a class="btn small {{ 'primary' if filter == key }}" href="{{ url_for('cats.review', upload=upload.id, filter=key) }}">{{ text }}</a>
+    {% endfor %}
+  </div>
+  <div class="actions">
+    {{ delete_button(url_for('cats.upload_delete', upload_id=upload.id), 'Delete upload', 'Delete this upload and its entries? The team trend keeps the exported summary.') }}
+    <form class="inline" method="post" action="{{ url_for('cats.upload_export', upload_id=upload.id) }}">{{ csrf() }}<button class="primary" type="submit">Export corrected CSV</button></form>
+  </div>
+</div>
+
+<div class="panel table-wrap" style="padding:0">
+<table>
+  <tr><th>Date</th><th>Project</th><th>Subproject / order</th><th>Comment</th><th class="num">Hours</th><th>Status</th></tr>
+  {% for e in entries %}{% set flagged = e.id in flagged_ids %}
+  <tr id="e{{ e.id }}" {% if flagged %}style="background:var(--warn-soft)"{% endif %}>
+    <td style="white-space:nowrap">{{ e.date.strftime('%d/%m') }}</td>
+    <td>{{ e.project_text or e.project }}</td>
+    <td>{% if e.corrected %}{{ e.corrected_subproject_text or e.corrected_subproject }}<div class="small muted"><del>{{ e.subproject_text or e.subproject }}</del></div>
+        {% else %}{{ e.subproject_text or '—' }}{% endif %}</td>
+    <td style="max-width:340px">{{ e.comment }}
+      {% if flagged %}
+      <div class="actions" style="margin-top:.35rem">
+        <form class="inline" method="post" action="{{ url_for('cats.entry_reclassify', entry_id=e.id) }}">{{ csrf() }}
+          <input type="hidden" name="filter" value="{{ filter }}">
+          <select name="order_id" class="compact" onchange="if (this.value) this.form.submit()">
+            <option value="">Reclassify to…</option>
+            {% for o in orders_by_project.get(e.project, []) %}<option value="{{ o.id }}">{{ o.subproject_text or o.subproject or o.contract_position_text or o.contract_position }}</option>{% endfor %}
+          </select></form>
+        <form class="inline" method="post" action="{{ url_for('cats.entry_dismiss', entry_id=e.id) }}">{{ csrf() }}
+          <input type="hidden" name="filter" value="{{ filter }}"><button class="small" type="submit">Keep as is</button></form>
+      </div>
+      {% endif %}
+    </td>
+    <td class="num">{{ '%.2f'|format(e.hours) }}</td>
+    <td style="white-space:nowrap">
+      {% if e.corrected %}<span class="badge active">reclassified</span>
+      {% elif flagged %}<span class="badge on_hold">review</span>
+      {% else %}<span class="badge">{{ cat_of(e)|replace('-', ' ') }}</span>{% endif %}
+      {% if e.corrected or e.dismissed %}
+      <form class="inline" method="post" action="{{ url_for('cats.entry_reset', entry_id=e.id) }}">{{ csrf() }}
+        <input type="hidden" name="filter" value="{{ filter }}"><button class="link small" type="submit" title="Undo">undo</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="empty">No entries for this filter.</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endif %}
+{% endblock %}

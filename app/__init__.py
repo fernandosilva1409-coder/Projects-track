@@ -50,11 +50,11 @@ def create_app(test_config=None):
     def load_user(user_id):
         return db.session.get(models.User, int(user_id))
 
-    from .routes import auth, customers, handovers, main, projects, records, settings
+    from .routes import auth, cats, customers, handovers, main, projects, records, settings
 
     from . import mcp_server
 
-    for bp in (auth.bp, main.bp, customers.bp, handovers.bp, projects.bp, records.bp, settings.bp, mcp_server.bp):
+    for bp in (auth.bp, cats.bp, main.bp, customers.bp, handovers.bp, projects.bp, records.bp, settings.bp, mcp_server.bp):
         app.register_blueprint(bp)
 
     @app.before_request

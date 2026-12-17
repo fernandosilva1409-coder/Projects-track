@@ -1,0 +1,6 @@
+<div class="tabs">
+  <a href="{{ url_for('cats.review') }}" class="{{ 'active' if request.endpoint == 'cats.review' }}">Review</a>
+  <a href="{{ url_for('cats.catalog') }}" class="{{ 'active' if request.endpoint == 'cats.catalog' }}">Orders catalog</a>
+  <a href="{{ url_for('cats.trend') }}" class="{{ 'active' if request.endpoint == 'cats.trend' }}">Team trend</a>
+  {% if current_user.is_admin %}<a href="{{ url_for('cats.admin') }}" class="{{ 'active' if request.endpoint == 'cats.admin' }}">Admin</a>{% endif %}
+</div>

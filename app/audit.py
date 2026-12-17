@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 
 from .models import AuditLog, Customer, Project, utcnow
 
-SKIP_ENTITIES = {"AuditLog", "HandoverEvent"}
+# CATS uploads hold personal timesheets (owner and admins only) and are bulk data: not in the history.
+SKIP_ENTITIES = {"AuditLog", "HandoverEvent", "CatsUpload", "CatsEntry", "CatsReviewSummary"}
 SKIP_FIELDS = {"id", "created_at"}
 SECRET_FIELDS = {"password_hash", "token_hash"}
 
@@ -25,6 +26,8 @@ ENTITY_LABELS = {
     "SerialNumber": "Serial number",
     "CMO": "CMO",
     "HandoverFile": "Handover file",
+    "CatsOrder": "CATS order",
+    "CatsRule": "CATS hour rule",
 }
 
 

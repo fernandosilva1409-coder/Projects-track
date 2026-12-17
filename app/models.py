@@ -721,3 +721,155 @@ class ApiToken(db.Model):
 
     def __str__(self):
         return f"API key {self.name}"
+
+
+# ---------------------------------------------------------------------------
+# CATS review: check hours booked in CATS/PFM before they go back to SAP.
+# Ported from the standalone cats_review app (Next.js). See app/cats.py.
+# ---------------------------------------------------------------------------
+CATS_CATEGORIES = [
+    ("billable", "Billable"),
+    ("non-billable", "Non-billable"),
+    ("internal", "Internal"),
+    ("vacation", "Vacation"),
+    ("other", "Other"),
+]
+
+
+class CatsOrder(db.Model):
+    """An order you can book time on: project / subproject / contract position.
+    Filled automatically from every uploaded export, and editable by hand."""
+
+    __tablename__ = "cats_order"
+    __table_args__ = (db.UniqueConstraint("project", "subproject", "contract_position", name="uq_cats_order"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    project = db.Column(db.String(60), nullable=False)
+    project_text = db.Column(db.String(255), nullable=False, default="")
+    subproject = db.Column(db.String(60), nullable=False, default="")
+    subproject_text = db.Column(db.String(255), nullable=False, default="")
+    contract_position = db.Column(db.String(60), nullable=False, default="")
+    contract_position_text = db.Column(db.String(255), nullable=False, default="")
+    product = db.Column(db.String(60), nullable=False, default="")
+    activity = db.Column(db.String(60), nullable=False, default="")
+    allowed = db.Column(db.Boolean, nullable=False, default=True)
+    category_override = db.Column(db.String(20))
+    needs_review = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    rules = db.relationship("CatsRule", back_populates="order", cascade="all, delete-orphan")
+
+    @property
+    def key(self):
+        return (self.project, self.subproject, self.contract_position)
+
+    @property
+    def label(self):
+        client = self.project_text or self.project
+        sub = self.subproject_text or self.subproject or self.contract_position_text or self.contract_position
+        return f"{client} — {sub}" if sub else client
+
+    def __str__(self):
+        return f"CATS order {self.label}"
+
+
+class CatsRule(db.Model):
+    """Min/max hours (and % for categories) per review period, for one order or
+    one category. user_id empty = team-wide; set = replaces it for that person."""
+
+    __tablename__ = "cats_rule"
+
+    id = db.Column(db.Integer, primary_key=True)
+    scope = db.Column(db.String(10), nullable=False)  # order | category
+    order_id = db.Column(db.Integer, db.ForeignKey("cats_order.id", ondelete="CASCADE"))
+    category = db.Column(db.String(20))
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"))
+    min_hours = db.Column(db.Float)
+    max_hours = db.Column(db.Float)
+    min_pct = db.Column(db.Float)
+    max_pct = db.Column(db.Float)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    order = db.relationship("CatsOrder", back_populates="rules")
+    user = db.relationship("User")
+
+    @property
+    def is_empty(self):
+        return all(v is None for v in (self.min_hours, self.max_hours, self.min_pct, self.max_pct))
+
+    def __str__(self):
+        target = self.order.label if self.order else label(CATS_CATEGORIES, self.category)
+        who = f" for {self.user.display_name}" if self.user else ""
+        return f"CATS hour rule {target}{who}"
+
+
+class CatsUpload(db.Model):
+    __tablename__ = "cats_upload"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
+    period = db.Column(db.String(7), nullable=False)  # yyyy-mm
+    filename = db.Column(db.String(255))
+    row_count = db.Column(db.Integer, nullable=False, default=0)
+    total_hours = db.Column(db.Float, nullable=False, default=0)
+    uploaded_at = db.Column(db.DateTime, default=utcnow)
+
+    user = db.relationship("User")
+    entries = db.relationship("CatsEntry", back_populates="upload", cascade="all, delete-orphan",
+                              order_by="CatsEntry.date")
+
+
+class CatsEntry(db.Model):
+    """One timesheet line of an uploaded export."""
+
+    __tablename__ = "cats_entry"
+
+    id = db.Column(db.Integer, primary_key=True)
+    upload_id = db.Column(db.Integer, db.ForeignKey("cats_upload.id", ondelete="CASCADE"), nullable=False, index=True)
+    date = db.Column(db.Date, nullable=False)
+    contract_position = db.Column(db.String(60), nullable=False, default="")
+    contract_position_text = db.Column(db.String(255), nullable=False, default="")
+    project = db.Column(db.String(60), nullable=False, default="")
+    project_text = db.Column(db.String(255), nullable=False, default="")
+    subproject = db.Column(db.String(60), nullable=False, default="")
+    subproject_text = db.Column(db.String(255), nullable=False, default="")
+    product = db.Column(db.String(60), nullable=False, default="")
+    product_text = db.Column(db.String(255), nullable=False, default="")
+    activity = db.Column(db.String(60), nullable=False, default="")
+    activity_text = db.Column(db.String(255), nullable=False, default="")
+    ticket = db.Column(db.String(120), nullable=False, default="")
+    ticket_system = db.Column(db.String(60), nullable=False, default="")
+    comment = db.Column(db.Text, nullable=False, default="")
+    hours = db.Column(db.Float, nullable=False, default=0)
+    category = db.Column(db.String(20), nullable=False)  # as classified at upload; see cats.effective_category
+    corrected_subproject = db.Column(db.String(60))
+    corrected_subproject_text = db.Column(db.String(255))
+    corrected_contract_position = db.Column(db.String(60))
+    corrected_product = db.Column(db.String(60))
+    corrected_activity = db.Column(db.String(60))
+    dismissed = db.Column(db.Boolean, nullable=False, default=False)
+
+    upload = db.relationship("CatsUpload", back_populates="entries")
+
+    @property
+    def corrected(self):
+        return self.corrected_subproject is not None or self.corrected_contract_position is not None
+
+
+class CatsReviewSummary(db.Model):
+    """Saved each time someone exports a corrected CSV; feeds the team trend."""
+
+    __tablename__ = "cats_review_summary"
+    __table_args__ = (db.UniqueConstraint("user_id", "period", name="uq_cats_review_summary"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    period = db.Column(db.String(7), nullable=False)
+    total_hours = db.Column(db.Float, nullable=False, default=0)
+    billable_pct = db.Column(db.Integer, nullable=False, default=0)
+    flagged_count = db.Column(db.Integer, nullable=False, default=0)
+    reclass_count = db.Column(db.Integer, nullable=False, default=0)
+    reviewed_at = db.Column(db.DateTime, default=utcnow)
+
+    user = db.relationship("User")

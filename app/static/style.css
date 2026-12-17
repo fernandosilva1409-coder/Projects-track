@@ -110,6 +110,7 @@ select.compact, input.compact { width: auto; padding: .2rem .35rem; font-size: .
 .tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; flex-wrap: wrap; position: sticky; top: 0; background: var(--bg); z-index: 2; padding-top: .3rem; }
 .tabs a { padding: .45rem .8rem; color: var(--muted); border-bottom: 2px solid transparent; }
 .tabs a:hover { color: var(--text); text-decoration: none; }
+.tabs a.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
 .history-item { padding: .45rem 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
 .history-item:last-child { border-bottom: none; }
 .history-item .changes { color: var(--muted); font-size: .82rem; margin-top: .15rem; }
